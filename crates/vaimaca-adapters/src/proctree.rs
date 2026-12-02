@@ -150,12 +150,14 @@ mod tests {
     use std::process::Stdio;
 
     fn alive(pid: i32) -> bool {
-        // Vivo y no zombi.
-        std::fs::read_to_string(format!("/proc/{pid}/stat"))
-            .map(|s| {
-                !s.rsplit_once(')')
-                    .map(|(_, r)| r.trim_start().starts_with('Z'))
-                    .unwrap_or(true)
+        // Vivo y no zombi. Con `ps` y no `/proc` para que también corra en macOS.
+        std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid.to_string()])
+            .output()
+            .map(|o| {
+                let stat = String::from_utf8_lossy(&o.stdout);
+                let stat = stat.trim();
+                !stat.is_empty() && !stat.starts_with('Z')
             })
             .unwrap_or(false)
     }
@@ -190,6 +192,8 @@ mod tests {
         panic!("el nieto {grandchild} sigue vivo tras kill_tree");
     }
 
+    // Solo Linux: el árbol por `ppid` sale de `/proc` (y macOS no trae el comando `setsid`).
+    #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn kill_tree_alcanza_a_los_que_cambian_de_grupo() {
         // Como agy: el comando de la herramienta corre en su propio grupo de procesos.

@@ -7,6 +7,7 @@ Vaimaca lanza CLIs de IA de terceros **sin supervisión** y les pide que modifiq
 - **Los worktrees aíslan ramas, no el sistema.** Cada tarea trabaja en `.vaimaca/worktrees/<id>` y su propia rama, así que nada llega a tu rama base sin `vaimaca merge`. Pero un agente que ejecuta comandos puede salir de ese directorio.
 - **Sin `permission_profile`, cada CLI conserva su modo headless histórico**, y varios no piden confirmación: `agy` corre con `--sandbox --dangerously-skip-permissions`, `aider` con `--yes-always`, `kilo` con `--auto`. Claude Code usa por defecto `acceptEdits` (edita sin preguntar; los comandos pasan por la aprobación de Vaimaca).
 - **Perfiles disponibles** (`[providers.X] permission_profile`): `read-only`, `edit`, `edit-test` (más `allowed_commands`) y `full`. `full` desactiva las confirmaciones del CLI. Usá el perfil más restrictivo que te alcance.
+- **Cancelar una tarea termina el árbol de procesos del agente.** En Linux alcanza también a los procesos que el agente movió a otro grupo o sesión (lo hace agy con cada comando). En macOS solo se termina el grupo del agente: un proceso que salió de ese grupo puede seguir vivo; revisalo con `ps` si cancelás tareas de agy.
 - **Aprobaciones:** con Claude Code, los pedidos de permiso llegan a la TUI (🔐) o a `vaimaca permisos`; las reglas «siempre» quedan guardadas en `.vaimaca/state.sqlite`.
 
 ## Superficie de red

@@ -52,7 +52,7 @@ vaimaca-cli/
 
 ## Requisitos
 
-- **Linux o macOS.** Windows no está soportado: el control de los procesos de cada agente usa sesiones y grupos de procesos de Unix (WSL2 debería funcionar, sin probar).
+- **Linux o macOS.** Windows no está soportado: el control de los procesos de cada agente usa sesiones y grupos de procesos de Unix (WSL2 debería funcionar, sin probar). En macOS, cancelar una tarea puede dejar vivos procesos que el agente sacó de su grupo (ver [SECURITY.md](SECURITY.md)).
 - **git** 2.38 o superior (worktrees y `merge-tree`).
 - **Al menos un agente con sesión iniciada:** un CLI (`claude`, `agy`, `codex`, `opencode`, `gemini`, `copilot`…) o una API key en el entorno (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`…). Vaimaca no inicia sesión por vos: usa las cuentas que ya tenés.
 
