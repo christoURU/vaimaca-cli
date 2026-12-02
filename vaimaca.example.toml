@@ -1,0 +1,283 @@
+# Configuración declarativa de Vaimaca CLI
+# Copia este archivo a `vaimaca.toml` o ejecuta `vaimaca init` para autogenerarlo.
+
+[project]
+name = "mi-proyecto"
+base_branch = "main"
+verify_commands = ["cargo check --workspace", "cargo test --workspace"]
+require_human_merge_approval = true
+# `base_branch` manda sobre la rama que tenga checkout: los worktrees salen de aquí (o de --base).
+
+# Entorno del proyecto para los agentes y los comandos de verificación (el `env` del proveedor
+# tiene prioridad). Ej.: el JDK que pide el proyecto cuando el del sistema es otro.
+# [project.env]
+# JAVA_HOME = "/usr/lib/jvm/java-21-openjdk"
+
+# Archivos ignorados por git que cada worktree de tarea necesita. `git worktree add` solo trae
+# lo versionado: sin esto falta el wrapper de Maven, `node_modules` o un `.env` de pruebas.
+# [worktree]
+# copy = [".mvn/wrapper/maven-wrapper.jar", "backend/.env.test"]
+# symlink = ["frontend/node_modules"]
+
+[guardrails]
+max_parallel_agents = 3
+max_turns_per_task = 12
+max_handoffs_per_task = 3
+max_wall_time_minutes = 20
+stall_repeat_limit = 2
+
+# Watchdog: corta a los agentes atascados y releva la tarea a otro proveedor.
+# 0 apaga cada control; enabled = false apaga el monitor entero.
+[guardrails.watchdog]
+enabled = true
+idle_seconds = 1200            # sin ningún evento del agente (debe superar al build/test más largo)
+max_turn_seconds = 5400        # duración máxima de un turno
+startup_seconds = 360          # al arrancar: sin ninguna herramienta ni texto, se lo da por colgado
+max_repeated_tool_calls = 8    # misma herramienta con los mismos argumentos, seguidas
+max_recoveries = 1             # relevos antes de bloquear la tarea para revisión humana
+
+[routing]
+# Estrategia de reparto entre cuentas habilitadas:
+# - "balanced": reparte tareas nuevas entre cuentas con prioridad similar (por defecto)
+# - "priority": siempre elige la cuenta de mayor prioridad hasta que agote cuota
+# - "cheapest-capable": prefiere la cuenta más barata capaz de la tarea (gratis para tareas
+#   `complexity = "low"`, pro para `"high"`). Usa `tier` / `cost_weight` de cada proveedor.
+strategy = "balanced"
+# Peso de la penalización por costo en cheapest-capable (0 = ignora el costo)
+cost_factor = 0.6
+# Penalización por cada turno extra de ventaja respecto a la cuenta menos usada (modo balanced)
+load_balance_weight = 0.15
+cross_review_require_different_provider = true
+handoff_penalty = 0.35
+
+# ---------------------------------------------------------------------------
+# Proveedores CLI oficiales (suscripciones)
+# Puedes declarar múltiples perfiles del mismo tipo usando `env` / `profile_dir`
+# ---------------------------------------------------------------------------
+
+[providers.claude_pro]
+kind = "claude-code-cli"
+enabled = true
+command = "claude"
+# Nivel de costo: free | pro | max | pay-per-use | local (sin declarar usa el típico del tipo)
+tier = "pro"
+# cost_weight = 50            # 0-100, sobreescribe el peso por defecto del tier
+# model = "sonnet"
+# effort = "high"
+# Modelo según la complejidad de la tarea (`vaimaca run --complexity`, o la que marca el planificador)
+# [providers.claude_pro.models]
+# low = "haiku"
+# medium = "sonnet"
+# high = "opus"
+# Permisos en modo headless: read-only | edit | edit-test | full (sin valor: acceptEdits)
+# permission_profile = "edit-test"
+# allowed_commands = ["./mvnw clean test", "npx vitest run", "npm run build"]
+# Presupuesto propio: desvía tareas antes de chocar con el límite real de la suscripción
+# [providers.claude_pro.budget]
+# window_hours = 5
+# max_turns = 40
+roles = ["architect", "implementer", "debugger", "reviewer"]
+priority = 10
+default_cooldown_minutes = 30
+# Tareas a la vez en esta cuenta, sumando todos los procesos de Vaimaca de la máquina.
+# Sin valor sale del tier: free/local 1, pro 2, max/pay-per-use 3. El ruteador prefiere la
+# cuenta menos cargada (tareas activas / capacidad); si todas están llenas, la tarea espera.
+# max_concurrent = 2
+# Ejemplo para una segunda cuenta aislada:
+# profile_dir = "~/.config/vaimaca/profiles/claude-cuenta-2"
+# [providers.claude_pro.env]
+# CLAUDE_CONFIG_DIR = "/home/user/.config/vaimaca/profiles/claude-cuenta-2"
+
+[providers.agy_pro]
+kind = "agy-cli"
+enabled = true
+command = "agy"
+# model = "gemini-4-neon-high"
+# effort = "high"
+roles = ["explorer", "implementer", "tester", "docs", "reviewer"]
+priority = 10
+default_cooldown_minutes = 15
+
+[providers.gemini_cli]
+kind = "gemini-cli"
+enabled = false
+command = "gemini"
+roles = ["explorer", "tester", "docs"]
+priority = 8
+default_cooldown_minutes = 15
+
+[providers.codex_pro]
+kind = "codex-cli"
+enabled = false
+command = "codex"
+roles = ["implementer", "debugger", "reviewer"]
+priority = 9
+default_cooldown_minutes = 20
+
+[providers.copilot_cli]
+kind = "copilot-cli"
+enabled = false
+command = "copilot"
+roles = ["implementer", "reviewer", "tester"]
+priority = 7
+default_cooldown_minutes = 15
+
+[providers.opencode_cli]
+kind = "opencode-cli"
+enabled = false
+command = "opencode"
+roles = ["implementer", "explorer", "tester"]
+priority = 8
+default_cooldown_minutes = 15
+
+# DeepSeek como agente (edita el worktree, corre comandos) a través de opencode.
+# Key: `opencode auth login` → deepseek (queda en ~/.local/share/opencode/auth.json).
+# `--agent build` usa el agente nativo de opencode e ignora el `default_agent` del usuario.
+[providers.deepseek]
+kind = "opencode-cli"
+enabled = false
+command = "opencode"
+model = "deepseek/deepseek-flash"
+models = { high = "deepseek/deepseek-v4-pro" }
+extra_args = ["--agent", "build"]
+tier = "pay-per-use"
+roles = ["implementer", "debugger", "tester", "reviewer", "explorer"]
+priority = 6
+default_cooldown_minutes = 15
+
+[providers.muse_cli]
+kind = "muse-cli"
+enabled = false
+command = "muse"
+roles = ["implementer", "debugger"]
+priority = 7
+default_cooldown_minutes = 15
+
+[providers.atomic_agent]
+kind = "atomic-agent-cli"
+enabled = false
+command = "atomic-agent"
+roles = ["explorer", "tester"]
+priority = 6
+default_cooldown_minutes = 15
+
+[providers.aider_cli]
+kind = "aider-cli"
+enabled = false
+command = "aider"
+roles = ["implementer", "tester"]
+priority = 7
+default_cooldown_minutes = 15
+
+[providers.qwen_cli]
+kind = "qwen-cli"
+enabled = false
+command = "qwen"
+roles = ["implementer", "explorer", "docs"]
+priority = 7
+default_cooldown_minutes = 15
+
+[providers.amp_cli]
+kind = "amp-cli"
+enabled = false
+command = "amp"
+roles = ["architect", "implementer", "reviewer"]
+priority = 8
+default_cooldown_minutes = 20
+
+[providers.cursor_agent]
+kind = "cursor-agent-cli"
+enabled = false
+command = "cursor-agent"
+roles = ["implementer", "reviewer"]
+priority = 8
+default_cooldown_minutes = 20
+
+[providers.goose_cli]
+kind = "goose-cli"
+enabled = false
+command = "goose"
+roles = ["implementer", "explorer"]
+priority = 6
+default_cooldown_minutes = 15
+
+[providers.cline_cli]
+kind = "cline-cli"
+enabled = false
+command = "cline"
+roles = ["implementer"]
+priority = 6
+default_cooldown_minutes = 15
+
+[providers.kilo_cli]
+kind = "kilo-cli"
+enabled = false
+command = "kilocode"
+roles = ["implementer"]
+priority = 6
+default_cooldown_minutes = 15
+
+# ---------------------------------------------------------------------------
+# Protocolos genéricos y APIs / Modelos locales (respaldo y handoffs baratos)
+# ---------------------------------------------------------------------------
+
+# Las APIs solo devuelven texto (no editan el repo): úselas como `handoff-summarizer` para
+# comprimir el contexto de los relevos antes de pasarlo a una suscripción cara.
+# `vaimaca providers` lista más opciones gratis (Groq, Cerebras, OpenRouter :free, GitHub Models).
+[providers.local_ollama]
+kind = "openai-compatible-api"
+enabled = false
+tier = "local"
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5-coder:14b"
+roles = ["handoff-summarizer", "docs", "tester"]
+priority = 5
+default_cooldown_minutes = 5
+
+[providers.openrouter_fallback]
+kind = "openai-compatible-api"
+enabled = false
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+model = "anthropic/claude-sonnet-4"
+roles = ["implementer", "reviewer", "handoff-summarizer"]
+priority = 4
+default_cooldown_minutes = 5
+
+[providers.anthropic_api]
+kind = "anthropic-api"
+enabled = false
+api_key_env = "ANTHROPIC_API_KEY"
+model = "claude-sonnet-4-20250514"
+roles = ["architect", "reviewer"]
+priority = 4
+default_cooldown_minutes = 5
+
+[providers.gemini_api]
+kind = "gemini-api"
+enabled = false
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-2.5-pro"
+roles = ["explorer", "docs", "handoff-summarizer"]
+priority = 4
+default_cooldown_minutes = 5
+
+# Ejemplo de proveedor ACP genérico (Agent Client Protocol por stdio)
+[providers.custom_acp]
+kind = "acp-stdio"
+enabled = false
+command = "agy"
+extra_args = ["acp", "--stdio"]
+roles = ["implementer"]
+priority = 5
+default_cooldown_minutes = 10
+
+# Ejemplo de CLI personalizado
+[providers.mi_cli_custom]
+kind = "custom-cli"
+enabled = false
+command = "mi-agente"
+extra_args = ["--headless", "--prompt"]
+roles = ["implementer"]
+priority = 3
+default_cooldown_minutes = 10

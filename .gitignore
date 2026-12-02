@@ -1,0 +1,10 @@
+/target
+**/*.rs.bk
+*.pdb
+.vaimaca/
+.orch/
+vaimaca.local.toml
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.DS_Store
