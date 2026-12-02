@@ -922,7 +922,45 @@ pub(crate) fn holder_alive(holder: &str) -> bool {
         return true; // otra máquina: se confía en el vencimiento
     }
     match pid.parse::<u32>() {
-        Ok(p) => std::path::Path::new(&format!("/proc/{p}")).exists(),
+        Ok(p) => pid_alive(p),
         Err(_) => true,
+    }
+}
+
+/// El proceso existe en esta máquina. `kill(pid, 0)` no envía señal: ESRCH = no existe;
+/// EPERM = existe pero es de otro usuario. A diferencia de `/proc`, sirve también en macOS.
+pub(crate) fn pid_alive(pid: u32) -> bool {
+    #[cfg(unix)]
+    {
+        // 0 o fuera de rango no es un pid válido (`kill(0, …)` apuntaría al grupo propio).
+        let Ok(pid) = libc::pid_t::try_from(pid) else {
+            return false;
+        };
+        if pid <= 0 {
+            return false;
+        }
+        // SAFETY: con señal 0 kill solo comprueba que el proceso exista.
+        let found = unsafe { libc::kill(pid, 0) } == 0;
+        found || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        true
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::pid_alive;
+
+    #[test]
+    fn pid_alive_distingue_vivo_de_terminado() {
+        assert!(pid_alive(std::process::id()));
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let pid = child.id();
+        child.wait().unwrap(); // recogido: el pid deja de existir
+        assert!(!pid_alive(pid));
+        assert!(!pid_alive(0));
     }
 }

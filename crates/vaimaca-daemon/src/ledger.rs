@@ -161,7 +161,7 @@ impl AccountLedger {
                 if pid as u32 == me {
                     continue;
                 }
-                if !Path::new(&format!("/proc/{pid}")).exists() {
+                if !crate::db::pid_alive(pid as u32) {
                     conn.execute(
                         "DELETE FROM leases WHERE account_key = ?1 AND pid = ?2 AND host = ?3",
                         params![account_key, pid, h],
