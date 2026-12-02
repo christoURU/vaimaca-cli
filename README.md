@@ -48,12 +48,45 @@ vaimaca-cli/
     └── vaimaca-cli/        # Binario principal `vaimaca`
 ```
 
-## Instalación rápida
+> **Estado:** experimental (0.2). Se usa a diario en proyectos reales, pero la configuración y el formato de estado pueden cambiar entre versiones.
+
+## Requisitos
+
+- **Linux o macOS.** Windows no está soportado: el control de los procesos de cada agente usa sesiones y grupos de procesos de Unix (WSL2 debería funcionar, sin probar).
+- **git** 2.38 o superior (worktrees y `merge-tree`).
+- **Al menos un agente con sesión iniciada:** un CLI (`claude`, `agy`, `codex`, `opencode`, `gemini`, `copilot`…) o una API key en el entorno (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`…). Vaimaca no inicia sesión por vos: usa las cuentas que ya tenés.
+
+## Instalación
+
+Binario precompilado (Linux x86_64, macOS Apple Silicon e Intel) desde [Releases](https://github.com/christoURU/vaimaca-cli/releases):
 
 ```bash
-cargo install --path crates/vaimaca-cli --root ~/.local
+tar xzf vaimaca-<versión>-<plataforma>.tar.gz
+install -m 755 vaimaca-<versión>-<plataforma>/vaimaca ~/.local/bin/
 vaimaca --version
 ```
+
+Desde el código (Rust estable):
+
+```bash
+cargo install --git https://github.com/christoURU/vaimaca-cli vaimaca-cli
+```
+
+## Primeros pasos
+
+```bash
+cd mi-proyecto                 # cualquier repositorio git
+vaimaca init                   # detecta tus CLIs y genera vaimaca.toml
+vaimaca doctor                 # verifica git, CLIs, sesiones y API keys
+vaimaca run "Agregar un endpoint /health con su test" --verify "cargo test"
+vaimaca diff <task-id>         # revisar lo que hizo el agente en su worktree
+vaimaca merge <task-id>        # o `vaimaca discard <task-id>`
+vaimaca tui                    # lo mismo, en la interfaz interactiva
+```
+
+Cada tarea trabaja en su rama `vaimaca/<task-id>` dentro de `.vaimaca/worktrees/`; nada llega a tu rama base sin `merge`. Agregá `.vaimaca/` y `vaimaca.toml` a `.git/info/exclude` si no querés versionarlos. Para más proveedores, cuentas y perfiles de permisos, ver [`vaimaca.example.toml`](vaimaca.example.toml).
+
+**Antes de usarlo en un repositorio que te importe, leé [SECURITY.md](SECURITY.md):** los agentes corren sin supervisión y algunos CLIs, sin `permission_profile`, se ejecutan sin pedir confirmación.
 
 ## Comandos disponibles (Hitos 0 → 4)
 
